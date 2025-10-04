@@ -16,6 +16,6 @@ public:
 struct MemoryTrackerDebugBlockerInThread
 {
 public:
-    static constexpr bool isBlocked() { return true; }
+    static constexpr bool isBlocked() { return false; }
 };
 #endif
