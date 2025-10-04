@@ -27,6 +27,7 @@ protected:
 
 private:
     SortDescriptionWithPositions description_with_positions;
+    UInt64 total_merged_rows = 0;
 
     Chunk tail_chunk;
 };

@@ -123,8 +123,27 @@ void FinishSortingTransform::generate()
         generated_prefix = true;
     }
 
-    // TODO: Here we should also consider LIMIT optimization.
     generated_chunk = merge_sorter->read();
+    
+    if (generated_chunk && limit && limit <= total_merged_rows + generated_chunk->getNumRows())
+    {
+        UInt64 rows_to_keep = limit - total_merged_rows;
+        if (rows_to_keep > 0)
+        {
+            auto columns = generated_chunk->detachColumns();
+            for (auto & column : columns)
+                column = column->cut(0, rows_to_keep);
+            generated_chunk->setColumns(std::move(columns), rows_to_keep);
+        }
+        else
+        {
+            generated_chunk.reset();
+        }
+        merge_sorter.reset();
+    }
+    
+    if (generated_chunk)
+        total_merged_rows += generated_chunk->getNumRows();
 
     if (!generated_chunk)
     {

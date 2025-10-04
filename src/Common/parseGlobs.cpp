@@ -72,8 +72,7 @@ std::string makeRegexpPatternFromGlobs(const std::string & initial_str_with_glob
 
     std::string_view matched;
     std::string_view input(escaped_with_globs);
-    std::ostringstream oss_for_replacing; /// STYLE_CHECK_ALLOW_STD_STRING_STREAM
-    oss_for_replacing.exceptions(std::ios::failbit);
+    WriteBufferFromOwnString buf_for_replacing;
     size_t current_index = 0;
 
     /// We may find range and enum globs in any order, let's look for both types on each iteration.
@@ -95,7 +94,7 @@ std::string makeRegexpPatternFromGlobs(const std::string & initial_str_with_glob
         {
             RE2::FindAndConsume(&input, Regexps::instance().range_regex, &matched);
             std::string buffer(matched);
-            oss_for_replacing << escaped_with_globs.substr(current_index, matched_range.data() - escaped_with_globs.data() - current_index - 1) << '(';
+            buf_for_replacing << escaped_with_globs.substr(current_index, matched_range.data() - escaped_with_globs.data() - current_index - 1) << '(';
 
             size_t range_begin = 0;
             size_t range_end = 0;
@@ -120,18 +119,28 @@ std::string makeRegexpPatternFromGlobs(const std::string & initial_str_with_glob
                 output_width = std::max(range_begin_width, range_end_width);
 
             if (leading_zeros)
-                oss_for_replacing << std::setfill('0') << std::setw(static_cast<int>(output_width));
-            oss_for_replacing << range_begin;
+            {
+                WriteBufferFromOwnString num_buf;
+                num_buf << std::setfill('0') << std::setw(static_cast<int>(output_width)) << range_begin;
+                buf_for_replacing << num_buf.str();
+            }
+            else
+                buf_for_replacing << range_begin;
 
             for (size_t i = range_begin + 1; i <= range_end; ++i)
             {
-                oss_for_replacing << '|';
+                buf_for_replacing << '|';
                 if (leading_zeros)
-                    oss_for_replacing << std::setfill('0') << std::setw(static_cast<int>(output_width));
-                oss_for_replacing << i;
+                {
+                    WriteBufferFromOwnString num_buf;
+                    num_buf << std::setfill('0') << std::setw(static_cast<int>(output_width)) << i;
+                    buf_for_replacing << num_buf.str();
+                }
+                else
+                    buf_for_replacing << i;
             }
 
-            oss_for_replacing << ")";
+            buf_for_replacing << ")";
             current_index = input.data() - escaped_with_globs.data();
         }
         /// We matched enum, and it comes earlier than range.
@@ -140,11 +149,11 @@ std::string makeRegexpPatternFromGlobs(const std::string & initial_str_with_glob
             RE2::FindAndConsume(&input, Regexps::instance().enum_regex, &matched);
             std::string buffer(matched);
 
-            oss_for_replacing << escaped_with_globs.substr(current_index, matched.data() - escaped_with_globs.data() - current_index - 1) << '(';
+            buf_for_replacing << escaped_with_globs.substr(current_index, matched.data() - escaped_with_globs.data() - current_index - 1) << '(';
             std::replace(buffer.begin(), buffer.end(), ',', '|');
 
-            oss_for_replacing << buffer;
-            oss_for_replacing << ")";
+            buf_for_replacing << buffer;
+            buf_for_replacing << ")";
 
             current_index = input.data() - escaped_with_globs.data();
         }
@@ -152,8 +161,8 @@ std::string makeRegexpPatternFromGlobs(const std::string & initial_str_with_glob
             break;
     }
 
-    oss_for_replacing << escaped_with_globs.substr(current_index);
-    std::string almost_res = oss_for_replacing.str();
+    buf_for_replacing << escaped_with_globs.substr(current_index);
+    std::string almost_res = buf_for_replacing.str();
     WriteBufferFromOwnString buf_final_processing;
     char previous = ' ';
     for (const auto & letter : almost_res)

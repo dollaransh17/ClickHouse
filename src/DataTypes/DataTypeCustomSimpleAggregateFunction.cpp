@@ -36,6 +36,7 @@ void DataTypeCustomSimpleAggregateFunction::checkSupportedFunctions(const Aggreg
         "any_respect_nulls",
         "anyLast",
         "anyLast_respect_nulls",
+        "count",
         "min",
         "max",
         "sum",
